@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>شبكة العائلة - تواصل منزلي مباشر</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- PeerJS for Direct P2P WebRTC Calls and Data Channels -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+    <!-- Google Fonts Arabic (Cairo) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            font-family: 'Cairo', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+        }
+
+        /* Dynamic viewport height for all mobile devices */
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+        }
+
+        .app-container {
+            height: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Custom scrollbars */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 20px;
+        }
+
+        /* Pulse animations for ringers */
+        @keyframes ringPulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 20px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+        .ring-pulse {
+            animation: ringPulse 1.5s infinite ease-in-out;
+        }
+
+        .mirror-video {
+            transform: scaleX(-1);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-800 antialiased selection:bg-emerald-500 selection:text-white">
+
+    <!-- INITIAL PERMISSION REQUEST MODAL -->
+    <div id="permissionModal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100 text-center relative overflow-hidden my-auto">
+            <div class="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-500"></div>
+
+            <div class="w-20 h-20 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 text-4xl shadow-inner ring-pulse">
+                <i class="ph-bold ph-video-camera"></i>
+            </div>
+
+            <h1 class="text-xl font-bold text-slate-800 mb-2">مرحباً بك في شبكة العائلة 🏠</h1>
+            <p class="text-slate-600 text-xs sm:text-sm leading-relaxed mb-6 font-semibold">
+                للبدء والتمكن من إجراء مكالمات الصوت والفيديو وإرسال التسجيلات الصوتية، يُرجى تفعيل صلاحية استخدام الكاميرا والمايكروفون.
+            </p>
+
+            <button onclick="window.requestPermissionsAndStart()" 
+                class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-emerald-600/30 transition active:scale-95 flex items-center justify-center space-x-2 space-x-reverse text-sm">
+                <i class="ph-bold ph-microphone text-xl"></i>
+                <span>تفعيل الكاميرا والمايك والدخول 🎤📷</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- USER LOGIN MODAL -->
+    <div id="loginModal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-md z-40 flex items-center justify-center p-4 overflow-y-auto hidden">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100 text-center relative overflow-hidden my-auto">
+            <div class="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-emerald-500 via-teal-500 to-indigo-500"></div>
+
+            <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl shadow-inner">
+                <i class="ph-duotone ph-house-line"></i>
+            </div>
+
+            <h1 class="text-xl font-bold text-slate-800 mb-1">تسجيل الدخول لشبكة البيت 🏠</h1>
+            <p class="text-slate-500 text-xs mb-5">تواصل مباشر، حفظ الرسائل والملاحظات، ومكالمات فورية</p>
+
+            <form id="loginForm" onsubmit="window.handleUserLogin(event)" class="space-y-4 text-right">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">اكتب اسمك الذي سيظهر للجميع:</label>
+                    <div class="relative">
+                        <input type="text" id="userNameInput" required placeholder="مثال: بابا، ماما، المهندس أحمد، سارة..." 
+                            class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 pr-10 text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-semibold">
+                        <i class="ph-bold ph-user absolute right-3 top-3.5 text-slate-400 text-lg"></i>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">اختر الرمز التعبيري الخاص بك:</label>
+                    <div class="grid grid-cols-6 gap-2 text-2xl" id="avatarPicker">
+                        <button type="button" onclick="window.selectAvatar('👴', this)" class="avatar-btn p-2 rounded-xl border border-slate-200 hover:bg-emerald-50">👴</button>
+                        <button type="button" onclick="window.selectAvatar('👵', this)" class="avatar-btn p-2 rounded-xl border border-slate-200 hover:bg-emerald-50">👵</button>
+                        <button type="button" onclick="window.selectAvatar('👨', this)" class="avatar-btn p-2 rounded-xl border-2 border-emerald-500 bg-emerald-50 font-bold" id="defaultAvatar">👨</button>
+                        <button type="button" onclick="window.selectAvatar('👩', this)" class="avatar-btn p-2 rounded-xl border border-slate-200 hover:bg-emerald-50">👩</button>
+                        <button type="button" onclick="window.selectAvatar('👦', this)" class="avatar-btn p-2 rounded-xl border border-slate-200 hover:bg-emerald-50">👦</button>
+                        <button type="button" onclick="window.selectAvatar('👧', this)" class="avatar-btn p-2 rounded-xl border border-slate-200 hover:bg-emerald-50">👧</button>
+                    </div>
+                </div>
+
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-start space-x-2 space-x-reverse text-emerald-900 text-xs">
+                    <i class="ph-fill ph-check-circle text-xl text-emerald-600 shrink-0 mt-0.5"></i>
+                    <p class="leading-relaxed">الرسائل والملاحظات محفوظة 24 ساعة، أي فرد يفتح الموقع سيشاهد كل التحديثات والرسائل فوراً!</p>
+                </div>
+
+                <button type="submit" 
+                    class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-emerald-600/30 transition active:scale-95 flex items-center justify-center space-x-2 space-x-reverse">
+                    <span>دخول إلى شبكة البيت</span>
+                    <i class="ph-bold ph-arrow-left"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MAIN APP CONTAINER -->
+    <div class="app-container max-w-5xl w-full mx-auto bg-slate-100 shadow-2xl relative">
+        
+        <!-- HEADER TOOLBAR -->
+        <header class="bg-slate-900 text-white px-3 sm:px-4 py-3 flex items-center justify-between shadow-md shrink-0 z-20">
+            <div class="flex items-center space-x-2.5 space-x-reverse">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-2xl font-bold text-white shadow-sm shrink-0">
+                    <span id="currentAvatarDisplay">👨</span>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center space-x-1.5 space-x-reverse">
+                        <h2 id="currentUserNameDisplay" class="font-bold text-sm sm:text-base leading-tight truncate">المستخدم</h2>
+                        <span id="connectionBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 ml-1 animate-pulse"></span>
+                            <span id="connectionStatusText">جاهز للاتصال</span>
+                        </span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 truncate">تواصل وتنسيق منزلي مباشر</p>
+                </div>
+            </div>
+
+            <!-- ACTION BUTTONS -->
+            <div class="flex items-center space-x-2 space-x-reverse">
+                <!-- HOUSE BELL -->
+                <button onclick="window.triggerFamilyBell()" title="رن على البيت كله (جرس العيلة)" 
+                    class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-3 py-1.5 rounded-xl text-xs transition flex items-center space-x-1 space-x-reverse shadow-md active:scale-95">
+                    <i class="ph-fill ph-bell-ringing text-lg text-slate-900"></i>
+                    <span class="hidden sm:inline">جرس العيلة</span>
+                </button>
+
+                <!-- START GROUP VIDEO CALL -->
+                <button onclick="window.startCall('video')" title="بدء مكالمة فيديو" 
+                    class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow-md transition flex items-center space-x-1 space-x-reverse active:scale-95">
+                    <i class="ph-bold ph-video-camera text-base"></i>
+                    <span>مكالمة فيديو</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- MAIN CONTENT AREA -->
+        <div class="flex-1 flex overflow-hidden relative min-h-0">
+
+            <!-- SIDEBAR: ONLINE FAMILY MEMBERS (DESKTOP) -->
+            <aside class="w-64 bg-slate-50 border-l border-slate-200 flex flex-col shrink-0 hidden md:flex">
+                <div class="p-3 border-b border-slate-200 bg-slate-100/70 flex items-center justify-between">
+                    <div class="flex items-center space-x-1.5 space-x-reverse text-slate-700">
+                        <i class="ph-bold ph-users text-base text-emerald-600"></i>
+                        <span class="font-bold text-xs">أفراد العائلة (<span id="onlineCount">1</span>)</span>
+                    </div>
+                </div>
+
+                <div id="usersList" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+                    <!-- Dynamic active user list -->
+                </div>
+
+                <!-- QUICK HOUSE MESSAGES -->
+                <div class="p-2.5 bg-white border-t border-slate-200">
+                    <span class="block text-[11px] font-bold text-slate-500 mb-1.5">رسائل منزلية سريعة:</span>
+                    <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <button onclick="window.sendQuickMessage('🍲 الغداء جاهز، تعالوا يلا!')" class="p-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg text-right truncate">🍲 الغداء جاهز</button>
+                        <button onclick="window.sendQuickMessage('🛋️ تعالوا الصالة كلكم!')" class="p-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg text-right truncate">🛋️ تعالوا الصالة</button>
+                        <button onclick="window.sendQuickMessage('🚪 حد يفتح الباب بليز')" class="p-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg text-right truncate">🚪 افتحوا الباب</button>
+                        <button onclick="window.sendQuickMessage('☕ عملت شاي، حد يشرب؟')" class="p-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg text-right truncate">☕ عملت شاي</button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- CHAT VIEWPORT -->
+            <main class="flex-1 flex flex-col bg-slate-100 relative overflow-hidden h-full">
+                
+                <!-- MOBILE ACTIVE USERS HORIZONTAL BAR -->
+                <div class="md:hidden bg-white border-b border-slate-200 p-2 flex items-center space-x-2 space-x-reverse overflow-x-auto shrink-0" id="mobileUsersBar">
+                    <!-- Dynamic mobile avatars -->
+                </div>
+
+                <!-- CHAT MESSAGES SCROLL CONTAINER -->
+                <div id="chatMessages" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 pb-24">
+                    <div class="flex justify-center my-1">
+                        <div class="bg-emerald-100/90 text-emerald-900 text-xs px-3 py-1.5 rounded-2xl border border-emerald-200 text-center shadow-sm max-w-sm font-semibold">
+                            <i class="ph-fill ph-shield-check text-emerald-600 inline ml-1 text-sm"></i>
+                            <span>شات العائلة المباشر - الرسائل والملاحظات محفوظة للجميع 24 ساعة!</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VOICE RECORDING OVERLAY -->
+                <div id="voiceRecordingBar" class="hidden bg-emerald-900 text-white p-2.5 px-3 flex items-center justify-between border-t border-emerald-800 animate-fadeIn shrink-0 z-20">
+                    <div class="flex items-center space-x-2 space-x-reverse">
+                        <span class="w-3 h-3 rounded-full bg-red-500 animate-ping"></span>
+                        <span class="font-bold text-xs" id="recordTimer">00:00</span>
+                        <span class="text-xs text-emerald-200">جاري تسجيل رسالة صوتية...</span>
+                    </div>
+                    <div class="flex items-center space-x-1.5 space-x-reverse">
+                        <button onclick="window.cancelVoiceRecording()" class="bg-emerald-800 hover:bg-emerald-700 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-bold">إلغاء</button>
+                        <button onclick="window.stopAndSendVoiceNote()" class="bg-emerald-500 hover:bg-emerald-400 text-white px-3 py-1 rounded-lg font-bold text-xs flex items-center space-x-1 space-x-reverse shadow">
+                            <span>إرسال</span>
+                            <i class="ph-bold ph-paper-plane-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- FIXED BOTTOM INPUT BAR -->
+                <div class="p-2 sm:p-3 bg-white border-t border-slate-200 shrink-0 absolute bottom-0 left-0 right-0 z-30 shadow-2xl">
+                    <form id="chatForm" onsubmit="window.handleSendChatMessage(event)" class="flex items-center space-x-1.5 space-x-reverse">
+                        
+                        <!-- Emoji Menu Toggle -->
+                        <div class="relative">
+                            <button type="button" onclick="window.toggleEmojiMenu()" class="p-2 text-slate-500 hover:text-emerald-600 hover:bg-slate-100 rounded-xl transition">
+                                <i class="ph-bold ph-smiley text-xl"></i>
+                            </button>
+                            
+                            <!-- EMOJI POPUP -->
+                            <div id="emojiMenu" class="hidden absolute bottom-12 right-0 bg-white border border-slate-200 shadow-2xl rounded-2xl p-2 w-56 grid grid-cols-5 gap-1 text-xl z-50">
+                                <button type="button" onclick="window.appendEmoji('❤️')" class="hover:bg-slate-100 p-1.5 rounded">❤️</button>
+                                <button type="button" onclick="window.appendEmoji('😂')" class="hover:bg-slate-100 p-1.5 rounded">😂</button>
+                                <button type="button" onclick="window.appendEmoji('👍')" class="hover:bg-slate-100 p-1.5 rounded">👍</button>
+                                <button type="button" onclick="window.appendEmoji('🙏')" class="hover:bg-slate-100 p-1.5 rounded">🙏</button>
+                                <button type="button" onclick="window.appendEmoji('😍')" class="hover:bg-slate-100 p-1.5 rounded">😍</button>
+                                <button type="button" onclick="window.appendEmoji('🍲')" class="hover:bg-slate-100 p-1.5 rounded">🍲</button>
+                                <button type="button" onclick="window.appendEmoji('☕')" class="hover:bg-slate-100 p-1.5 rounded">☕</button>
+                                <button type="button" onclick="window.appendEmoji('🏠')" class="hover:bg-slate-100 p-1.5 rounded">🏠</button>
+                                <button type="button" onclick="window.appendEmoji('👌')" class="hover:bg-slate-100 p-1.5 rounded">👌</button>
+                                <button type="button" onclick="window.appendEmoji('🎉')" class="hover:bg-slate-100 p-1.5 rounded">🎉</button>
+                            </div>
+                        </div>
+
+                        <!-- Image Attachment -->
+                        <label class="p-2 text-slate-500 hover:text-emerald-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">
+                            <i class="ph-bold ph-image text-xl"></i>
+                            <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="window.handleFileUpload(this)">
+                        </label>
+
+                        <!-- Audio Note Button -->
+                        <button type="button" onclick="window.startVoiceRecording()" class="p-2 text-slate-500 hover:text-emerald-600 hover:bg-slate-100 rounded-xl transition" title="تسجيل صوتي">
+                            <i class="ph-bold ph-microphone text-xl"></i>
+                        </button>
+
+                        <!-- TEXT INPUT FIELD -->
+                        <input type="text" id="messageInput" placeholder="اكتب رسالة للبيت هنا..." autocomplete="off" required
+                            class="flex-1 bg-slate-100 border border-slate-300 rounded-xl px-3 py-2.5 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition font-semibold">
+
+                        <!-- SUBMIT BUTTON -->
+                        <button type="submit" 
+                            class="bg-emerald-600 hover:bg-emerald-700 text-white p-2.5 px-3.5 rounded-xl shadow-md transition transform active:scale-95 flex items-center justify-center shrink-0">
+                            <i class="ph-bold ph-paper-plane-right text-lg"></i>
+                        </button>
+                    </form>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- AUDIO / VIDEO CALL OVERLAY MODAL -->
+    <div id="callOverlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md z-50 flex flex-col hidden">
+        <div class="p-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-white">
+            <div class="flex items-center space-x-2 space-x-reverse">
+                <div class="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-lg">
+                    <i class="ph-bold ph-video-camera"></i>
+                </div>
+                <div>
+                    <h3 id="callTitle" class="font-bold text-sm">مكالمة فيديو العائلة</h3>
+                    <p id="callStatusText" class="text-[11px] text-slate-400">جاري نقل الصوت والفيديو المباشر...</p>
+                </div>
+            </div>
+            <span id="callDuration" class="text-xs font-mono bg-slate-800 px-2.5 py-1 rounded-full text-emerald-400 border border-slate-700">00:00</span>
+        </div>
+
+        <!-- VIDEO STREAM GRID -->
+        <div id="videoGrid" class="flex-1 p-3 grid grid-cols-1 md:grid-cols-2 gap-3 items-center justify-center overflow-y-auto min-h-0">
+            <!-- LOCAL VIDEO STREAM -->
+            <div class="relative bg-slate-900 rounded-2xl overflow-hidden border-2 border-emerald-500 shadow-2xl h-full max-h-[60vh] flex items-center justify-center">
+                <video id="localVideo" autoplay playsinline muted class="w-full h-full object-cover mirror-video"></video>
+                <div class="absolute bottom-2 right-2 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded-lg text-white text-xs font-bold">
+                    <span>أنت (<span id="localVideoName">أنا</span>)</span>
+                </div>
+            </div>
+
+            <!-- REMOTE VIDEO STREAM -->
+            <div id="remoteVideoContainer" class="relative bg-slate-900 rounded-2xl overflow-hidden border-2 border-emerald-400 shadow-2xl h-full max-h-[60vh] flex items-center justify-center hidden">
+                <video id="remoteVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+                <div class="absolute bottom-2 right-2 bg-slate-950/80 backdrop-blur px-2.5 py-1 rounded-lg text-white text-xs font-bold">
+                    <span id="remoteVideoName">المشارك الآخر</span>
+                </div>
+            </div>
+
+            <!-- REMOTE PLACEHOLDER -->
+            <div id="remoteVideoPlaceholder" class="relative bg-slate-900 rounded-2xl border border-slate-800 shadow-2xl h-full max-h-[60vh] flex flex-col items-center justify-center p-6 text-slate-400">
+                <div class="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center text-2xl mb-2 text-slate-300 ring-pulse">
+                    <i class="ph-bold ph-phone-call text-3xl text-emerald-400"></i>
+                </div>
+                <p class="text-xs font-semibold text-slate-300">جاري الاتصال بـ أجهزة البيت...</p>
+            </div>
+        </div>
+
+        <!-- CALL CONTROLS -->
+        <div class="p-4 bg-slate-900 border-t border-slate-800 flex items-center justify-center space-x-3 space-x-reverse shrink-0">
+            <button onclick="window.toggleAudioMute()" id="muteAudioBtn" class="p-3.5 rounded-full bg-slate-800 text-white hover:bg-slate-700 transition text-lg shadow">
+                <i class="ph-bold ph-microphone"></i>
+            </button>
+
+            <button onclick="window.toggleVideoMute()" id="muteVideoBtn" class="p-3.5 rounded-full bg-slate-800 text-white hover:bg-slate-700 transition text-lg shadow">
+                <i class="ph-bold ph-video-camera"></i>
+            </button>
+
+            <button onclick="window.endCall()" class="p-3.5 px-6 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold transition text-base shadow flex items-center space-x-1.5 space-x-reverse">
+                <i class="ph-bold ph-phone-disconnect"></i>
+                <span class="text-xs">إنهاء المكالمة</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- INCOMING CALL MODAL -->
+    <div id="incomingCallModal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-slate-900 border border-slate-800 text-white rounded-3xl p-5 max-w-xs w-full text-center shadow-2xl">
+            <div class="w-20 h-20 rounded-full bg-emerald-500/20 text-emerald-400 border-2 border-emerald-500 mx-auto flex items-center justify-center text-4xl mb-3 ring-pulse">
+                <span id="callerAvatar">👨</span>
+            </div>
+            <h3 id="callerName" class="text-lg font-bold mb-1">دعوة لمكالمة جديدة</h3>
+            <p id="callTypeLabel" class="text-slate-400 text-xs mb-5">مكالمة فيديو عبر شبكة البيت</p>
+
+            <div class="flex items-center space-x-2 space-x-reverse">
+                <button onclick="window.declineIncomingCall()" class="flex-1 bg-red-600/20 text-red-400 border border-red-500/30 py-2.5 rounded-xl font-bold text-xs hover:bg-red-600/30">
+                    رفض
+                </button>
+                <button onclick="window.acceptIncomingCall()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl font-bold text-xs shadow flex items-center justify-center space-x-1 space-x-reverse">
+                    <i class="ph-bold ph-phone-call text-base"></i>
+                    <span>قبول ودخول</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // GLOBAL APP STATE & STORAGE
+        const state = {
+            currentUser: {
+                id: 'user_' + Math.random().toString(36).substring(2, 9),
+                name: '',
+                avatar: '👨'
+            },
+            users: new Map(),
+            messages: [],
+            peer: null,
+            connections: new Map(),
+            localStream: null,
+            activeCall: null,
+            mediaRecorder: null,
+            recordedChunks: [],
+            recordStartTime: null,
+            recordTimerInterval: null,
+            callSeconds: 0,
+            callTimerInterval: null,
+            audioCtx: null
+        };
+
+        // SOUND ENGINE (Web Audio API Synthesizer)
+        class LocalSoundEngine {
+            init() {
+                if (!state.audioCtx) {
+                    state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playBell() {
+                try {
+                    this.init();
+                    const now = state.audioCtx.currentTime;
+                    [523.25, 659.25, 783.99].forEach((freq, index) => {
+                        const osc = state.audioCtx.createOscillator();
+                        const gain = state.audioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + index * 0.15);
+                        gain.gain.setValueAtTime(0, now + index * 0.15);
+                        gain.gain.linearRampToValueAtTime(0.4, now + index * 0.15 + 0.05);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + index * 0.15 + 1.2);
+                        osc.connect(gain);
+                        gain.connect(state.audioCtx.destination);
+                        osc.start(now + index * 0.15);
+                        osc.stop(now + index * 0.15 + 1.3);
+                    });
+                } catch(e) {}
+            }
+
+            playNotification() {
+                try {
+                    this.init();
+                    const now = state.audioCtx.currentTime;
+                    const osc = state.audioCtx.createOscillator();
+                    const gain = state.audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.setValueAtTime(880, now + 0.08);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                    osc.connect(gain);
+                    gain.connect(state.audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } catch(e) {}
+            }
+        }
+
+        const sounds = new LocalSoundEngine();
+
+        // 1. REQUEST CAMERA/MIC PERMISSION IMMEDIATELY
+        window.requestPermissionsAndStart = async function() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                state.localStream = stream;
+                document.getElementById('localVideo').srcObject = stream;
+                document.getElementById('permissionModal').classList.add('hidden');
+                document.getElementById('loginModal').classList.remove('hidden');
+                document.getElementById('userNameInput').focus();
+            } catch (err) {
+                console.warn("Camera/Mic access error or denied:", err);
+                // Fallback to audio only or continue without stream initially
+                document.getElementById('permissionModal').classList.add('hidden');
+                document.getElementById('loginModal').classList.remove('hidden');
+                window.showToast('تم الدخول، يمكنك تفعيل الكاميرا لاحقاً عند الاتصال');
+            }
+        };
+
+        // 2. AVATAR & USER LOGIN
+        window.selectAvatar = function(emoji, btnElement) {
+            state.currentUser.avatar = emoji;
+            document.querySelectorAll('.avatar-btn').forEach(btn => {
+                btn.classList.remove('border-2', 'border-emerald-500', 'bg-emerald-50', 'font-bold');
+                btn.classList.add('border-slate-200');
+            });
+            if (btnElement) {
+                btnElement.classList.add('border-2', 'border-emerald-500', 'bg-emerald-50', 'font-bold');
+            }
+        };
+
+        window.handleUserLogin = function(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('userNameInput');
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            state.currentUser.name = name;
+            document.getElementById('currentUserNameDisplay').textContent = name;
+            document.getElementById('currentAvatarDisplay').textContent = state.currentUser.avatar;
+            document.getElementById('localVideoName').textContent = name;
+
+            document.getElementById('loginModal').classList.add('hidden');
+
+            // Load saved messages from LocalStorage
+            loadSavedMessages();
+
+            // Initialize PeerJS mesh network
+            initPeerJSNetwork();
+
+            window.showToast(`أهلاً بك يا ${state.currentUser.avatar} ${state.currentUser.name}!`);
+        };
+
+        // PEERJS NETWORK MESH & LOCAL STORAGE PERSISTENCE
+        function initPeerJSNetwork() {
+            // Room ID shared across house
+            const familyRoomCode = 'family_home_mesh';
+
+            // Custom peer ID for this user
+            const peerId = `${familyRoomCode}_${state.currentUser.id}`;
+            
+            try {
+                state.peer = new Peer(peerId, {
+                    debug: 1,
+                    config: {'iceServers': [{ urls: 'stun:stun.l.google.com:19302' }]}
+                });
+
+                state.peer.on('open', (id) => {
+                    document.getElementById('connectionStatusText').textContent = 'متصل بالشبكة المحلية';
+                    
+                    // Broadcast presence & discover active family members
+                    broadcastPresence();
+                    setInterval(broadcastPresence, 5000);
+                });
+
+                // Handle incoming data connection
+                state.peer.on('connection', (conn) => {
+                    setupDataConnection(conn);
+                });
+
+                // Handle incoming media call
+                state.peer.on('call', (call) => {
+                    state.activeCall = call;
+                    sounds.playBell();
+                    
+                    const callerName = call.metadata?.callerName || 'فرد من العائلة';
+                    const callerAvatar = call.metadata?.callerAvatar || '👨';
+
+                    document.getElementById('callerAvatar').textContent = callerAvatar;
+                    document.getElementById('callerName').textContent = `${callerName} يدعوك لمكالمة`;
+                    document.getElementById('incomingCallModal').classList.remove('hidden');
+                });
+
+            } catch(e) {
+                console.error("PeerJS setup error:", e);
+            }
+        }
+
+        function setupDataConnection(conn) {
+            state.connections.set(conn.peer, conn);
+
+            conn.on('open', () => {
+                // Send current user presence
+                conn.send({
+                    type: 'PRESENCE',
+                    user: state.currentUser
+                });
+
+                // Send complete message history so newly joined members catch up immediately!
+                conn.send({
+                    type: 'SYNC_HISTORY',
+                    messages: state.messages
+                });
+            });
+
+            conn.on('data', (data) => {
+                handleNetworkPacket(data, conn);
+            });
+
+            conn.on('close', () => {
+                state.connections.delete(conn.peer);
+                renderActiveUsers();
+            });
+        }
+
+        function broadcastPresence() {
+            const familyRoomCode = 'family_home_mesh';
+            // Send presence to all connected peers
+            state.connections.forEach(conn => {
+                if (conn.open) {
+                    conn.send({
+                        type: 'PRESENCE',
+                        user: state.currentUser
+                    });
+                }
+            });
+        }
+
+        function handleNetworkPacket(data, conn) {
+            if (!data || !data.type) return;
+
+            switch(data.type) {
+                case 'PRESENCE':
+                    if (data.user && data.user.id !== state.currentUser.id) {
+                        state.users.set(data.user.id, { ...data.user, lastSeen: Date.now() });
+                        renderActiveUsers();
+                    }
+                    break;
+
+                case 'MESSAGE':
+                    if (data.message && !state.messages.some(m => m.id === data.message.id)) {
+                        state.messages.push(data.message);
+                        saveMessagesToStorage();
+                        renderAllMessages();
+                        sounds.playNotification();
+                    }
+                    break;
+
+                case 'SYNC_HISTORY':
+                    if (Array.isArray(data.messages)) {
+                        let updated = false;
+                        data.messages.forEach(msg => {
+                            if (!state.messages.some(m => m.id === msg.id)) {
+                                state.messages.push(msg);
+                                updated = true;
+                            }
+                        });
+                        if (updated) {
+                            state.messages.sort((a, b) => a.timestamp - b.timestamp);
+                            saveMessagesToStorage();
+                            renderAllMessages();
+                        }
+                    }
+                    break;
+
+                case 'BELL':
+                    sounds.playBell();
+                    window.showToast(`🔔 ${data.senderName} يرن على البيت كله!`);
+                    break;
+            }
+        }
+
+        // MESSAGE SENDING & RENDERING
+        window.handleSendChatMessage = function(e) {
+            e.preventDefault();
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const newMsg = {
+                id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+                senderId: state.currentUser.id,
+                senderName: state.currentUser.name,
+                senderAvatar: state.currentUser.avatar,
+                text: text,
+                timestamp: Date.now(),
+                timeStr: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+            };
+
+            input.value = '';
+            document.getElementById('emojiMenu').classList.add('hidden');
+
+            // Optimistic Local Save & Render
+            state.messages.push(newMsg);
+            saveMessagesToStorage();
+            renderAllMessages();
+
+            // Broadcast to connected family members
+            broadcastPacket({
+                type: 'MESSAGE',
+                message: newMsg
+            });
+        };
+
+        window.sendQuickMessage = function(text) {
+            document.getElementById('messageInput').value = text;
+            window.handleSendChatMessage(new Event('submit'));
+        };
+
+        function broadcastPacket(packet) {
+            state.connections.forEach(conn => {
+                if (conn.open) {
+                    conn.send(packet);
+                }
+            });
+        }
+
+        function saveMessagesToStorage() {
+            try {
+                // Keep last 150 messages in LocalStorage
+                const recent = state.messages.slice(-150);
+                localStorage.setItem('family_chat_history', JSON.stringify(recent));
+            } catch(e) {}
+        }
+
+        function loadSavedMessages() {
+            try {
+                const saved = localStorage.getItem('family_chat_history');
+                if (saved) {
+                    state.messages = JSON.parse(saved);
+                    renderAllMessages();
+                }
+            } catch(e) {}
+        }
+
+        function renderAllMessages() {
+            const container = document.getElementById('chatMessages');
+            container.innerHTML = `
+                <div class="flex justify-center my-1">
+                    <div class="bg-emerald-100/90 text-emerald-900 text-xs px-3 py-1.5 rounded-2xl border border-emerald-200 text-center shadow-sm max-w-sm font-semibold">
+                        <i class="ph-fill ph-shield-check text-emerald-600 inline ml-1 text-sm"></i>
+                        <span>شات العائلة المباشر - الرسائل والملاحظات محفوظة للجميع 24 ساعة!</span>
+                    </div>
+                </div>
+            `;
+
+            state.messages.forEach(msg => {
+                const isMe = msg.senderId === state.currentUser.id;
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `flex items-end space-x-1.5 space-x-reverse ${isMe ? 'flex-row-reverse space-x-reverse' : ''} mb-2.5`;
+
+                let contentHtml = '';
+                if (msg.audioUrl) {
+                    contentHtml = `<audio controls src="${msg.audioUrl}" class="h-8 w-48 sm:w-56 rounded-lg mt-1"></audio>`;
+                } else if (msg.imageUrl) {
+                    contentHtml = `<img src="${msg.imageUrl}" class="w-full max-w-xs rounded-xl mt-1 border border-slate-200 shadow-sm" />`;
+                } else {
+                    contentHtml = `<p class="text-xs sm:text-sm leading-relaxed break-words font-semibold">${escapeHtml(msg.text)}</p>`;
+                }
+
+                msgDiv.innerHTML = `
+                    <div class="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-base shrink-0 shadow-sm border border-slate-300">
+                        ${msg.senderAvatar}
+                    </div>
+                    <div class="max-w-[80%] sm:max-w-md ${isMe ? 'bg-emerald-600 text-white rounded-2xl rounded-bl-none' : 'bg-white text-slate-800 rounded-2xl rounded-br-none border border-slate-200'} p-2.5 px-3.5 shadow-sm">
+                        <div class="flex items-center justify-between space-x-3 space-x-reverse mb-1 text-[10px] opacity-80">
+                            <span class="font-bold">${isMe ? 'أنا' : msg.senderName}</span>
+                            <span>${msg.timeStr || ''}</span>
+                        </div>
+                        ${contentHtml}
+                    </div>
+                `;
+
+                container.appendChild(msgDiv);
+            });
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // VOICE RECORDING
+        window.startVoiceRecording = async function() {
+            try {
+                let stream = state.localStream;
+                if (!stream) {
+                    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                }
+                state.recordedChunks = [];
+                state.mediaRecorder = new MediaRecorder(stream);
+                state.mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) state.recordedChunks.push(e.data);
+                };
+                state.mediaRecorder.start();
+                state.recordStartTime = Date.now();
+                document.getElementById('voiceRecordingBar').classList.remove('hidden');
+                state.recordTimerInterval = setInterval(() => {
+                    const elapsed = Math.floor((Date.now() - state.recordStartTime) / 1000);
+                    const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+                    const secs = String(elapsed % 60).padStart(2, '0');
+                    document.getElementById('recordTimer').textContent = `${mins}:${secs}`;
+                }, 1000);
+            } catch (err) {
+                window.showToast('تعذر الوصول للميكروفون لتسجيل الصوت');
+            }
+        };
+
+        window.stopAndSendVoiceNote = function() {
+            if (!state.mediaRecorder) return;
+            state.mediaRecorder.onstop = async () => {
+                const audioBlob = new Blob(state.recordedChunks, { type: 'audio/webm' });
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const newMsg = {
+                        id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+                        senderId: state.currentUser.id,
+                        senderName: state.currentUser.name,
+                        senderAvatar: state.currentUser.avatar,
+                        audioUrl: reader.result,
+                        timestamp: Date.now(),
+                        timeStr: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+                    };
+
+                    state.messages.push(newMsg);
+                    saveMessagesToStorage();
+                    renderAllMessages();
+
+                    broadcastPacket({
+                        type: 'MESSAGE',
+                        message: newMsg
+                    });
+                };
+                reader.readAsDataURL(audioBlob);
+            };
+            state.mediaRecorder.stop();
+            window.cancelVoiceRecording();
+        };
+
+        window.cancelVoiceRecording = function() {
+            if (state.recordTimerInterval) clearInterval(state.recordTimerInterval);
+            document.getElementById('voiceRecordingBar').classList.add('hidden');
+        };
+
+        window.handleFileUpload = function(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const newMsg = {
+                    id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+                    senderId: state.currentUser.id,
+                    senderName: state.currentUser.name,
+                    senderAvatar: state.currentUser.avatar,
+                    imageUrl: e.target.result,
+                    timestamp: Date.now(),
+                    timeStr: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+                };
+
+                state.messages.push(newMsg);
+                saveMessagesToStorage();
+                renderAllMessages();
+
+                broadcastPacket({
+                    type: 'MESSAGE',
+                    message: newMsg
+                });
+            };
+            reader.readAsDataURL(file);
+        };
+
+        // HOUSE BELL (جرس العيلة)
+        window.triggerFamilyBell = function() {
+            sounds.playBell();
+            broadcastPacket({
+                type: 'BELL',
+                senderName: state.currentUser.name
+            });
+            window.showToast('🔔 تم إرسال رنة للتجمع بالبيت!');
+        };
+
+        // WEBRTC CALL ENGINE
+        window.startCall = async function(type = 'video') {
+            try {
+                if (!state.localStream) {
+                    state.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    document.getElementById('localVideo').srcObject = state.localStream;
+                }
+
+                document.getElementById('callOverlay').classList.remove('hidden');
+
+                // Call connected peers
+                state.connections.forEach((conn, peerId) => {
+                    const call = state.peer.call(peerId, state.localStream, {
+                        metadata: {
+                            callerName: state.currentUser.name,
+                            callerAvatar: state.currentUser.avatar
+                        }
+                    });
+
+                    call.on('stream', (remoteStream) => {
+                        const remoteVideo = document.getElementById('remoteVideo');
+                        remoteVideo.srcObject = remoteStream;
+                        document.getElementById('remoteVideoPlaceholder').classList.add('hidden');
+                        document.getElementById('remoteVideoContainer').classList.remove('hidden');
+                    });
+
+                    state.activeCall = call;
+                });
+
+                startCallTimer();
+            } catch (err) {
+                console.error("Call error:", err);
+                window.showToast('تنبيه: يُرجى إعطاء صلاحية الكاميرا والمايك');
+            }
+        };
+
+        window.acceptIncomingCall = async function() {
+            document.getElementById('incomingCallModal').classList.add('hidden');
+            if (!state.activeCall) return;
+
+            try {
+                if (!state.localStream) {
+                    state.localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    document.getElementById('localVideo').srcObject = state.localStream;
+                }
+
+                document.getElementById('callOverlay').classList.remove('hidden');
+                state.activeCall.answer(state.localStream);
+
+                state.activeCall.on('stream', (remoteStream) => {
+                    const remoteVideo = document.getElementById('remoteVideo');
+                    remoteVideo.srcObject = remoteStream;
+                    document.getElementById('remoteVideoPlaceholder').classList.add('hidden');
+                    document.getElementById('remoteVideoContainer').classList.remove('hidden');
+                });
+
+                startCallTimer();
+            } catch (err) {
+                console.error("Accept call error:", err);
+                window.showToast('تعذر قبول المكالمة');
+            }
+        };
+
+        window.declineIncomingCall = function() {
+            document.getElementById('incomingCallModal').classList.add('hidden');
+            state.activeCall = null;
+        };
+
+        window.endCall = function() {
+            if (state.activeCall) {
+                state.activeCall.close();
+                state.activeCall = null;
+            }
+            if (state.callTimerInterval) clearInterval(state.callTimerInterval);
+            document.getElementById('callOverlay').classList.add('hidden');
+            document.getElementById('remoteVideoContainer').classList.add('hidden');
+            document.getElementById('remoteVideoPlaceholder').classList.remove('hidden');
+        };
+
+        window.toggleAudioMute = function() {
+            if (!state.localStream) return;
+            const track = state.localStream.getAudioTracks()[0];
+            if (track) {
+                track.enabled = !track.enabled;
+                document.getElementById('muteAudioBtn').classList.toggle('bg-red-600', !track.enabled);
+            }
+        };
+
+        window.toggleVideoMute = function() {
+            if (!state.localStream) return;
+            const track = state.localStream.getVideoTracks()[0];
+            if (track) {
+                track.enabled = !track.enabled;
+                document.getElementById('muteVideoBtn').classList.toggle('bg-red-600', !track.enabled);
+            }
+        };
+
+        function startCallTimer() {
+            state.callSeconds = 0;
+            if (state.callTimerInterval) clearInterval(state.callTimerInterval);
+            state.callTimerInterval = setInterval(() => {
+                state.callSeconds++;
+                const mins = String(Math.floor(state.callSeconds / 60)).padStart(2, '0');
+                const secs = String(state.callSeconds % 60).padStart(2, '0');
+                document.getElementById('callDuration').textContent = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        // UI HELPERS
+        function renderActiveUsers() {
+            const listEl = document.getElementById('usersList');
+            const mobileBarEl = document.getElementById('mobileUsersBar');
+            const onlineCountEl = document.getElementById('onlineCount');
+
+            onlineCountEl.textContent = state.users.size + 1;
+
+            let html = `
+                <div class="flex items-center space-x-2 space-x-reverse p-2 bg-emerald-50 rounded-xl border border-emerald-200">
+                    <div class="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center text-base font-bold shadow-sm">
+                        ${state.currentUser.avatar}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs font-bold text-slate-800 truncate">${state.currentUser.name} (أنا)</p>
+                        <p class="text-[10px] text-emerald-600 font-semibold">متصل بالشبكة</p>
+                    </div>
+                </div>
+            `;
+
+            state.users.forEach(user => {
+                html += `
+                    <div class="flex items-center justify-between p-2 hover:bg-slate-100 rounded-xl transition">
+                        <div class="flex items-center space-x-2 space-x-reverse min-w-0">
+                            <div class="w-8 h-8 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-base font-bold">
+                                ${user.avatar}
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-slate-800 truncate">${user.name}</p>
+                                <p class="text-[10px] text-slate-400">نشط الآن</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            listEl.innerHTML = html;
+
+            let mobileHtml = `
+                <div class="flex flex-col items-center shrink-0">
+                    <div class="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center text-base border-2 border-emerald-400 shadow">
+                        ${state.currentUser.avatar}
+                    </div>
+                    <span class="text-[10px] font-bold mt-0.5 text-slate-700">أنا</span>
+                </div>
+            `;
+            state.users.forEach(user => {
+                mobileHtml += `
+                    <div class="flex flex-col items-center shrink-0">
+                        <div class="w-9 h-9 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-base border border-slate-300">
+                            ${user.avatar}
+                        </div>
+                        <span class="text-[10px] font-bold mt-0.5 text-slate-700 truncate max-w-[45px]">${user.name}</span>
+                    </div>
+                `;
+            });
+            mobileBarEl.innerHTML = mobileHtml;
+        }
+
+        window.toggleEmojiMenu = function() {
+            document.getElementById('emojiMenu').classList.toggle('hidden');
+        };
+
+        window.appendEmoji = function(emoji) {
+            const input = document.getElementById('messageInput');
+            input.value += emoji;
+            input.focus();
+        };
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        window.showToast = function(text) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-16 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-2xl z-50 border border-slate-700 text-center max-w-xs animate-bounce';
+            toast.textContent = text;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3500);
+        };
+    </script>
+</body>
+</html>
